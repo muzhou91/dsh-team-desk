@@ -1,0 +1,38 @@
+name: Feature request
+description: Propose a behaviour, a tool or a page change.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What a team cannot do today, and why it matters. Describe the workflow, not only the wanted control.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+      description: What should happen, which lane or tool it belongs to, and what it must not change.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Workarounds you tried, and why they are not enough.
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Board rules (index.js)
+        - Workspace page (client.js)
+        - Network / hub (remote.js)
+        - Presets and roles
+        - Documentation
+    validations:
+      required: true

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Team desk",
+    "description": "Invitation-based teams of DSH Sessions: a Lead hands out lane-tagged tasks, a PM plans, Devs and Testers build and verify, and a task closes only after it passed verification and the Lead accepted it.",
+    "detail": "docs/DETAIL.md"
+  }
+}

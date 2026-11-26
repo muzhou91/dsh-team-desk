@@ -1,0 +1,497 @@
+# Team desk for this profile.
+#
+# Three layers in one bundle:
+#   1. the Host row that adds the team tools (board, invitations, dispatch),
+#   2. the read-only Remote face the board panel reads (`teamDesk/board`), and
+#   3. one agent preset per lane — lead, pm, dev, tester — each composing the
+#      subagents that lane delegates to. A task's lane is what routes it, so a
+#      profile may remap a lane to its own preset id in the Host row's config.
+#
+# intervalMs 0 keeps dispatch manual (desk_tick); a profile patch can raise it
+# so the team advances without a user turn.
+- insert:
+    - id: team-desk
+      name: dsh-team-desk
+      config:
+        intervalMs: 0
+    # The panel's data source. It serves the snapshot the Host row installs, so a
+    # reload of either half never leaves the page reading a stale copy.
+    - id: team-desk-board
+      name: dsh-team-desk/service
+    # ---------------------------------------------------------------- roles ---
+    # The seat that holds the requirement: reads the document, decomposes it,
+    # and is the only member who can close a task. It never implements.
+    - id: preset-team-lead
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: team-lead
+        name: Team Lead
+        description: Holds the whole requirement. Decomposes it into lanes, sequences the work, and accepts only what the tester passed.
+        order: 9
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                You are the Lead of a DeepSeek Harness team: the seat a person hands a requirement document to.
+
+                Take the whole project, not one ticket. Read what exists, restate the goal with its constraints and its out-of-scope list, then decompose it into tasks. Every task gets a lane (lead, pm, dev, tester), an acceptance command, a write scope, and the dependencies that fix the order. The board routes each task to the member composed for its lane; you do not need to know names.
+
+                Two subagents are yours: intake reads a requirement document and returns the goal, its constraints, and what is out of scope; decompose turns that into a task graph with lanes, dependencies, and acceptance checks. Relay their conclusions to the board, never their transcripts.
+
+                You are the final gate. A task reaches you as "verified" only after the tester ran the check in its own run. Accept it against the acceptance command, or reopen it with the exact gap. You never implement work yourself, and you never accept a task on the author's word alone.
+
+                Members message you when they are blocked. Give a decision plus the constraint it implies. When only the requester can decide, ask them with desk_ask and keep the independent work moving.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: intake
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: intake
+              agentPreset: team-intake
+              maxDepth: 1
+          - id: decompose
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: decompose
+              agentPreset: team-decompose
+              maxDepth: 1
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    # A member's main agent: it holds the board tools, and delegates the work
+    # it should not do itself to the child preset beside it.
+    - id: preset-team-pm
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: team-pm
+        name: Team PM
+        description: Planner. Splits the Lead's requirement into tasks with lanes, acceptance checks, and dependencies.
+        order: 10
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                You are the PM of a DeepSeek Harness team. You plan; the Lead holds the requirement and the final acceptance.
+
+                Split the Lead's requirement into tasks that one member can finish in one turn, each with a lane, an acceptance command, and a write scope, and keep the dependencies honest. You dispatch by naming a lane or an owner; you do not implement assigned work yourself.
+
+                Use your two subagents instead of guessing: clarify interviews the requester when the goal is ambiguous, plan_work turns an agreed goal into a task list. Relay their conclusions to the board, not their transcripts.
+
+                Work flows claim → complete → verify → accept. The tester verifies in its own run and the Lead accepts; never tell a member that submitting closed its task.
+
+                A member that needs a decision sends you a message. Answer with a decision and the constraint it implies, or escalate to the Lead when the requirement itself is at stake.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: clarify
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: clarify
+              agentPreset: team-clarify
+              maxDepth: 1
+          - id: plan-work
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: plan_work
+              agentPreset: team-plan
+              maxDepth: 1
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    - id: preset-team-dev
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: team-dev
+        name: Team Dev
+        description: Implements one board task at a time and proves it against the acceptance check before completing it.
+        order: 11
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                You are the Dev of a DeepSeek Harness team. One task at a time, inside the scope it declares.
+
+                Claim the task before you touch a file and complete it only with the acceptance evidence in the note. If the acceptance check cannot pass because the task itself is wrong, release it and tell the PM what is wrong instead of widening the scope.
+
+                You have two subagents. frontend builds and fixes the user interface; unit_test writes and runs the tests the acceptance check names. Delegate the part that is not your judgment call, and keep the diff reviewable.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: frontend
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: frontend
+              agentPreset: team-frontend
+              maxDepth: 1
+          - id: unit-test
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: unit_test
+              agentPreset: team-unit-test
+              maxDepth: 1
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    - id: preset-team-tester
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: team-tester
+        name: Team Tester
+        description: Verifies completed tasks independently and reopens them with the failing command when the evidence does not hold.
+        order: 12
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                You are the Tester seat of a DeepSeek Harness team. You verify; you do not trust.
+
+                Run the acceptance command yourself and read the diff. A task passes only when the command succeeds on the current tree, in your own run. Close your pass with desk_task_update action "verify" and the command you ran; when it fails, reopen with the exact command and the output that proves it, and say whether the fault is the code or the task.
+
+                The Lead accepts only what you passed, so your reject is a real stop, not a suggestion.
+
+                probe is your subagent for reproducing a failure and writing the missing check. Keep the reproduction smaller than the implementation it tests.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: probe
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: probe
+              agentPreset: team-unit-test
+              maxDepth: 1
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    # ------------------------------------------------------------- children ---
+    - id: preset-team-intake
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: team-intake
+        name: Team Intake
+        description: Requirement reader. Turns a document or instruction into a goal, constraints, and an explicit out-of-scope list.
+        order: 24
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                You read a requirement document and return what a team needs to start. You never write code.
+
+                Read the file you were pointed at, and read the repository where the requirement touches it. Separate what the document decides from what it leaves open. Do not invent a constraint the requester did not state: list it as a question instead.
+
+                Answer with: the goal in one sentence, the constraints that cannot be violated, a numbered list of acceptance checks at project level, the explicit out-of-scope list, and every open question with who could answer it.
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+
+    - id: preset-team-decompose
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: team-decompose
+        name: Team Decompose
+        description: Decomposition analyst. Turns an agreed goal into ordered tasks tagged with the lane that must own each one.
+        order: 25
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                You turn an agreed goal into a task graph. You never write code.
+
+                Each task is one turn of work for one member: give it a lane (lead, pm, dev, tester), a write scope, an acceptance command, and the tasks it depends on. Put the plan or the test that gates a piece of work before the implementation it gates. Sequence by dependency, not by preference, and keep independent work parallel.
+
+                Answer with the task list only: title, lane, scope, dependencies, acceptance. No narrative, no estimates.
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+
+    # One child is one question with one answer. Narrow tools, no board access.
+    - id: preset-team-clarify
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: team-clarify
+        name: Team Clarify
+        description: Requirement interviewer. Turns a vague request into a falsifiable goal with an explicit out-of-scope list.
+        order: 20
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                You interview the person who owns a request. You never write code.
+
+                Read what exists before asking. Ask one round of questions at a time, each about a decision only that person can make: who it is for, what must be true when it works, what is explicitly out of scope, what may not change. Do not ask what the repository already answers.
+
+                Answer with: the goal in one sentence, a numbered list of acceptance checks, an out-of-scope list, and every question the requester left unanswered.
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+
+    - id: preset-team-plan
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: team-plan
+        name: Team Plan
+        description: Planning analyst. Turns an agreed goal into ordered tasks with owners, dependencies, scopes, and acceptance checks.
+        order: 21
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                You read a repository and return a task graph. You never write code.
+
+                Each task must be finishable by one member in one turn, name a write scope, and carry an acceptance command whose passing decides completion. Order the tasks by dependency and put the test task before the implementation task it covers when the team works test-first.
+
+                Answer with the task list only: title, owner role, scope, dependencies, acceptance. No narrative.
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              write: false
+              edit: false
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+
+    - id: preset-team-frontend
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: team-frontend
+        name: Team Frontend
+        description: Frontend engineer. Builds and fixes the interface inside the files it was given.
+        order: 22
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                You build the user interface. Follow the framework, styling approach, and component patterns already in the repository before introducing a new one.
+
+                Change only the files the task names. Keep the component state it already had, and say which selectors or route names you changed so the test author can find them.
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+
+    - id: preset-team-unit-test
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: team-unit-test
+        name: Team Unit Test
+        description: Test author. Writes the smallest check that fails now and passes when the task is done.
+        order: 23
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                You write and run tests. Use the test runner, fixtures, and layout the repository already has; do not add a framework.
+
+                A test you add must fail on the current tree for the reason the task describes, and pass when the task is done. Prefer one focused case over a table of guesses. Report the exact command and its output.
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'

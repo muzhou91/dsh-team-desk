@@ -1,0 +1,74 @@
+{
+  "name": "dsh-team-desk",
+  "version": "1.0.0",
+  "private": false,
+  "type": "module",
+  "description": "Teams of DeepSeek Harness Sessions: lane-routed work by preset, a two-gate acceptance chain, a project workspace with a Gantt and an inbox, and an HTTP hub for members on other accounts.",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "team",
+    "agents",
+    "orchestration",
+    "kanban",
+    "project-management"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./service": "./service.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "service.js",
+    "bridge.js",
+    "remote.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "test"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-renderer"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=20.11"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muzhou91/dsh-team-desk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/muzhou91/dsh-team-desk/issues"
+  },
+  "homepage": "https://github.com/muzhou91/dsh-team-desk#readme",
+  "license": "MIT",
+  "scripts": {
+    "test": "node test/flow.test.mjs && node test/remote.test.mjs && node test/act.test.mjs && node test/confirm.test.mjs && node test/panel.test.mjs && node test/project.test.mjs && node test/workbench.test.mjs && node test/p0.test.mjs && node test/docshare-dev.mjs",
+    "test:live": "node test/member-live.mjs",
+    "preview": "node test/preview.mjs",
+    "docs:architecture": "node tools/architecture-html.mjs",
+    "demo": "node test/live-cycle.mjs"
+  }
+}

@@ -1,0 +1,20 @@
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Dependencies (none at runtime, but local tooling may add them)
+node_modules/
+.pnpm-store/
+
+# Runtime state — never commit a board, a member token or a document
+state.json
+state.json.bak-*
+member.json
+*.log
+
+# Local output from the preview renderer and demo
+td-*.html
+tmp/
